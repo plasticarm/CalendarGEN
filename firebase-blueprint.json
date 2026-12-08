@@ -1,0 +1,207 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user workspace preferences isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "CalendarProject": {
+      "title": "CalendarProject",
+      "description": "Top-level calendar design project with global format, year, print settings, and theme defaults.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "year": {
+          "type": "number"
+        },
+        "format": {
+          "type": "string",
+          "enum": ["spiral-wall", "spiral-desk", "single-sheet"]
+        },
+        "orientation": {
+          "type": "string",
+          "enum": ["vertical", "horizontal"]
+        },
+        "paperSize": {
+          "type": "string",
+          "enum": ["letter", "a4", "tabloid", "a3", "square-12", "custom"]
+        },
+        "customWidthMm": {
+          "type": "number"
+        },
+        "customHeightMm": {
+          "type": "number"
+        },
+        "weekStart": {
+          "type": "string",
+          "enum": ["sunday", "monday"]
+        },
+        "holidayRegion": {
+          "type": "string",
+          "enum": ["US", "UK", "CA", "AU", "INTL", "NONE"]
+        },
+        "marginMm": {
+          "type": "number"
+        },
+        "bleedMm": {
+          "type": "number"
+        },
+        "showCropMarks": {
+          "type": "boolean"
+        },
+        "showSpiralHoles": {
+          "type": "boolean"
+        },
+        "globalTheme": {
+          "type": "object",
+          "description": "Native map storing default fonts, colors, grid line widths, and alignment."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "year",
+        "format",
+        "orientation",
+        "paperSize",
+        "customWidthMm",
+        "customHeightMm",
+        "weekStart",
+        "holidayRegion",
+        "marginMm",
+        "bleedMm",
+        "showCropMarks",
+        "showSpiralHoles",
+        "globalTheme",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalendarMonthLayout": {
+      "title": "CalendarMonthLayout",
+      "description": "Individual month or single-sheet layout configuration, image effects, cell entries, and PNG overlays.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthIndex": {
+          "type": "number"
+        },
+        "layoutPreset": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "useGlobalStyle": {
+          "type": "boolean"
+        },
+        "style": {
+          "type": "object"
+        },
+        "photoBlock": {
+          "type": "object"
+        },
+        "gridBlock": {
+          "type": "object"
+        },
+        "headerBlock": {
+          "type": "object"
+        },
+        "cellEntries": {
+          "type": "object"
+        },
+        "ornaments": {
+          "type": "array"
+        },
+        "customHolidays": {
+          "type": "array"
+        },
+        "coverElements": {
+          "type": "array"
+        },
+        "thumbnailGrid": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "monthIndex",
+        "layoutPreset",
+        "useGlobalStyle",
+        "style",
+        "photoBlock",
+        "gridBlock",
+        "headerBlock",
+        "cellEntries",
+        "ornaments",
+        "customHolidays",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile document."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CalendarProject" },
+      "description": "Calendar design projects owned by authenticated users."
+    },
+    "/projects/{projectId}/months/{monthId}": {
+      "schema": { "$ref": "#/entities/CalendarMonthLayout" },
+      "description": "Per-month and single-sheet design documents belonging to a calendar project."
+    }
+  }
+}

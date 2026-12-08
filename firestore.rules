@@ -1,0 +1,241 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CalendarProject
+    function isValidCalendarProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'year', 'format', 'orientation', 'paperSize',
+          'customWidthMm', 'customHeightMm', 'weekStart', 'holidayRegion',
+          'marginMm', 'bleedMm', 'showCropMarks', 'showSpiralHoles',
+          'globalTheme', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'year', 'format', 'orientation', 'paperSize',
+          'customWidthMm', 'customHeightMm', 'weekStart', 'holidayRegion',
+          'marginMm', 'bleedMm', 'showCropMarks', 'showSpiralHoles',
+          'globalTheme', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.year is number
+        && data.year >= 1900
+        && data.year <= 2200
+        && data.format is string
+        && data.format in ['spiral-wall', 'spiral-desk', 'single-sheet']
+        && data.orientation is string
+        && data.orientation in ['vertical', 'horizontal']
+        && data.paperSize is string
+        && data.paperSize in ['letter', 'a4', 'tabloid', 'a3', 'square-12', 'custom']
+        && data.customWidthMm is number
+        && data.customWidthMm >= 50
+        && data.customWidthMm <= 1000
+        && data.customHeightMm is number
+        && data.customHeightMm >= 50
+        && data.customHeightMm <= 1000
+        && data.weekStart is string
+        && data.weekStart in ['sunday', 'monday']
+        && data.holidayRegion is string
+        && data.holidayRegion in ['US', 'UK', 'CA', 'AU', 'INTL', 'NONE']
+        && data.marginMm is number
+        && data.marginMm >= 0
+        && data.marginMm <= 50
+        && data.bleedMm is number
+        && data.bleedMm >= 0
+        && data.bleedMm <= 15
+        && data.showCropMarks is bool
+        && data.showSpiralHoles is bool
+        && data.globalTheme is map
+        && data.globalTheme.size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CalendarMonthLayout
+    function isValidCalendarMonth(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ownerId', 'monthIndex', 'layoutPreset', 'useGlobalStyle',
+          'style', 'photoBlock', 'gridBlock', 'headerBlock',
+          'cellEntries', 'ornaments', 'customHolidays', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'ownerId', 'monthIndex', 'layoutPreset', 'useGlobalStyle',
+          'style', 'photoBlock', 'gridBlock', 'headerBlock',
+          'cellEntries', 'ornaments', 'customHolidays',
+          'coverElements', 'thumbnailGrid', 'updatedAt'
+        ])
+        && isValidId(data.projectId)
+        && data.projectId == projectId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.monthIndex is number
+        && data.monthIndex >= 0
+        && data.monthIndex <= 14
+        && data.layoutPreset is string
+        && data.layoutPreset.size() >= 1
+        && data.layoutPreset.size() <= 40
+        && data.useGlobalStyle is bool
+        && data.style is map
+        && data.style.size() <= 30
+        && data.photoBlock is map
+        && data.photoBlock.size() <= 20
+        && data.gridBlock is map
+        && data.gridBlock.size() <= 20
+        && data.headerBlock is map
+        && data.headerBlock.size() <= 20
+        && data.cellEntries is map
+        && data.cellEntries.size() <= 31
+        && data.ornaments is list
+        && data.ornaments.size() <= 20
+        && (data.ornaments.size() == 0 || data.ornaments[0] is map)
+        && data.customHolidays is list
+        && data.customHolidays.size() <= 20
+        && (data.customHolidays.size() == 0 || data.customHolidays[0] is map)
+        && (!('coverElements' in data) || (data.coverElements is list && data.coverElements.size() <= 30 && (data.coverElements.size() == 0 || data.coverElements[0] is map)))
+        && (!('thumbnailGrid' in data) || (data.thumbnailGrid is map && data.thumbnailGrid.size() <= 15))
+        && data.updatedAt is timestamp;
+    }
+
+    // Master Gate helper for subcollections
+    function isParentProjectOwner(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // Users Collection (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Calendar Projects Collection
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && isValidCalendarProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && isValidCalendarProject(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update project settings and global theme
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'year', 'format', 'orientation', 'paperSize',
+            'customWidthMm', 'customHeightMm', 'weekStart', 'holidayRegion',
+            'marginMm', 'bleedMm', 'showCropMarks', 'showSpiralHoles',
+            'globalTheme', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+
+      // Months Subcollection (Master Gate enforced via parent project)
+      match /months/{monthId} {
+        allow get: if isValidId(projectId)
+          && isValidId(monthId)
+          && isSignedIn()
+          && (resource == null || existing().ownerId == request.auth.uid)
+          && isParentProjectOwner(projectId);
+        allow list: if isValidId(projectId)
+          && isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && isParentProjectOwner(projectId);
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(monthId)
+          && isValidCalendarMonth(incoming(), projectId)
+          && incoming().updatedAt == request.time
+          && isParentProjectOwner(projectId);
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(monthId)
+          && isValidCalendarMonth(incoming(), projectId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().projectId == existing().projectId
+          && incoming().monthIndex == existing().monthIndex
+          && incoming().updatedAt == request.time
+          && isParentProjectOwner(projectId)
+          && (
+            // Action: Update month/cover layout, imagery, cell entries, or ornaments
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'layoutPreset', 'useGlobalStyle', 'style', 'photoBlock',
+              'gridBlock', 'headerBlock', 'cellEntries', 'ornaments',
+              'customHolidays', 'coverElements', 'thumbnailGrid', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerified()
+          && isValidId(projectId)
+          && isValidId(monthId)
+          && existing().ownerId == request.auth.uid
+          && isParentProjectOwner(projectId);
+      }
+    }
+  }
+}

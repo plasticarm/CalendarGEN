@@ -1,0 +1,6 @@
+{
+  "name": "FolioPress",
+  "description": "Professional spiral-bound and single-sheet calendar design studio with drag-and-drop vector layouts, Google Fonts, image post-processing, transparent PNG overlays, print-ready PDF export with crop marks, and cloud syncing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
